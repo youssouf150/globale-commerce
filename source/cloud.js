@@ -112,7 +112,10 @@ else if (!pret) {
 }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' || window.GC_CONFIG?.sw) {
-  const neuf = (w) => { const b = $('#maj'); b.hidden = false; b.onclick = () => w.postMessage('SKIP_WAITING'); };
+  const neuf = (w) => {
+    // Sur l'écran de connexion, rien n'est en cours : la mise à jour se fait seule.
+    if (!porte.hidden && !$('#pmail').value && !$('#pmdp').value) { w.postMessage('SKIP_WAITING'); return; }
+    const b = $('#maj'); b.hidden = false; b.onclick = () => w.postMessage('SKIP_WAITING'); };
   navigator.serviceWorker.register('sw.js').then((r) => {
     if (r.waiting && navigator.serviceWorker.controller) neuf(r.waiting);
     r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) neuf(w); }); });
