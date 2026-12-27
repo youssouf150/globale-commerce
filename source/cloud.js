@@ -1,7 +1,8 @@
 // Relie l'application à Firebase : compte par e-mail et données Firestore, avec copie complète sur l'appareil.
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch } from 'firebase/firestore';
+import { baseEssai, effacerEssai } from './essai.js';
 
 const $ = (s) => document.querySelector(s);
 const cfg = window.GC_CONFIG?.firebase;
@@ -36,6 +37,8 @@ function base(fs, id) {
     return Promise.race([p.catch((e) => { throw { code: e.code === 'permission-denied' ? 'invalid_argument' : 'unavailable' }; }), delai]);
   };
   return {
+    // Tout le lot est accepté ensemble ou pas du tout.
+    lot: (L) => { const b = writeBatch(fs); L.forEach(([c, i, x]) => { const d = doc(fs, racine + c + '/' + i); if (x) b.set(d, JSON.parse(JSON.stringify(x))); else b.delete(d); }); return local(b.commit()); },
     collection: (c) => ({
       onSnapshot(ok, ko) {
         // Une collection déjà reçue en entier une fois peut être modifiée sans réseau.
@@ -69,10 +72,15 @@ const fichiers = {
 };
 
 window.claude = { use: (n) => (n === 'db' ? attenteDb : Promise.resolve(n === 'downloads' ? fichiers : null)) };
-window.GC = { email: () => auth?.currentUser?.email || '', sortir: async () => { await signOut(auth); location.reload(); } };
+const modeEssai = (v) => { try { v ? localStorage.setItem('gc-mode', 'essai') : localStorage.removeItem('gc-mode'); } catch {} };
+const entrer = () => { window.GC.essai = true; $('#porte').hidden = true; $('#essai').hidden = false; resoudre(baseEssai()); };
+window.GC = { essai: false, ouvrirEssai() { modeEssai(1); location.reload(); }, quitterEssai() { modeEssai(0); location.reload(); }, refaireEssai() { effacerEssai(); location.reload(); }, email: () => auth?.currentUser?.email || '', sortir: async () => { await signOut(auth); location.reload(); } };
 
 const porte = $('#porte');
-if (!pret) {
+$('#pess').onclick = () => { modeEssai(1); entrer(); };
+$('#essq').onclick = () => window.GC.quitterEssai();
+if (lire('gc-mode') === 'essai') entrer();
+else if (!pret) {
   $('#pform').hidden = true; $('#pinfo').textContent = "L'application n'est pas encore reliée à Firebase. Il manque la configuration du projet dans le fichier config.js."; porte.hidden = false;
 } else {
   const app = initializeApp(cfg);
@@ -80,6 +88,7 @@ if (!pret) {
   if (window.GC_CONFIG.test) connectAuthEmulator(auth, window.GC_CONFIG.test, { disableWarnings: true });
   auth.languageCode = 'fr';
   onAuthStateChanged(auth, (u) => {
+    if (window.GC.essai) return;
     if (uid && u?.uid !== uid) { location.reload(); return; }
     porte.hidden = !!u;
     if (u && !uid) {
