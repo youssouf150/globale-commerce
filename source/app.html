@@ -46,6 +46,7 @@ nav [aria-current]{color:var(--gt)}nav .go{background:var(--y);color:#1b2413}nav
 .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 0;min-height:60px}
 .it b{font-weight:600;overflow-wrap:anywhere}.it .n{font-size:21px;text-align:right}.it small{font-size:14px;color:var(--mut)}.it small:last-child{text-align:right}.it .red{color:var(--r)}
 .cc{display:inline-grid;place-items:center;width:24px;height:24px;border:2px solid var(--g);border-radius:6px;margin-right:9px;vertical-align:-5px;line-height:1}[aria-checked=true] .cc{background:var(--g);color:#fff}
+.pz{grid-template-columns:minmax(0,1fr) auto}.chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:6px}.chips button{min-height:44px;padding:4px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);font-weight:600}.chips small{color:var(--mut);margin-right:7px;font-weight:500}
 .vide{background:var(--soft);border-radius:14px;padding:24px 18px;text-align:center;margin:14px 0}.vide .b{margin-top:14px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 1 auto;min-height:44px;padding:6px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);font-weight:600;font-size:15px}.seg [aria-pressed=true]{background:var(--g);border-color:var(--g);color:#fff}
 label{display:block;font-size:14.5px;font-weight:500}label input,label select{margin-top:4px}
@@ -80,7 +81,7 @@ const $=s=>document.querySelector(s),dlg=$('#dlg');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=(n,d=0)=>(+n||0).toLocaleString('fr-FR',{maximumFractionDigits:d}).replace(/[\u202f\u00a0]/g,'\u00a0');
 const F_=n=>nf(Math.round(n))+'\u00a0F';
-const qt=(n,t)=>nf(n,1)+'\u00a0'+(T[t].u==='kg'?'kg':Math.abs(n)>1?'sacs':'sac');
+const qt=(n,t)=>nf(n,2)+'\u00a0'+(T[t].u==='kg'?'kg':Math.abs(n)>1?'sacs':'sac');
 const num=s=>{const v=parseFloat(String(s??'').replace(/\s/g,'').replace(',','.'));return isFinite(v)?v:0};
 const arg=s=>{s=String(s??'').replace(/\s/g,'');if(/^\d{1,3}([.,]\d{3})+$/.test(s))s=s.replace(/[.,]/g,'');return Math.round(num(s))};
 const jour=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -263,9 +264,10 @@ function rendre(){
 
 /* ---------- Formulaires ---------- */
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const nl=t=>{const r=reg();return{type:t,sacs:'1',poids:T[t].u==='kg'?String(r.poids):'',var:false,pesees:'',prix:r.prix[t]?String(r.prix[t]):''}};
+const nl=t=>{const r=reg();return{type:t,sacs:'1',poids:T[t].u==='kg'?String(r.poids):'',var:T[t].u==='kg',pesees:'',saisie:'',prix:r.prix[t]?String(r.prix[t]):''}};
+const pese=l=>(String(l.pesees).match(/\d+(?:[.,]\d+)?/g)||[]).map(num).filter(x=>x>0);
 const calL=l=>{const kg=T[l.type].u==='kg';let sacs=Math.round(num(l.sacs)),qte=sacs,pesees=null;
-  if(kg&&l.var){pesees=(String(l.pesees).match(/\d+(?:[.,]\d+)?/g)||[]).map(num).filter(x=>x>0);sacs=pesees.length;qte=sum(pesees,x=>x)}else if(kg)qte=sacs*num(l.poids);
+  if(kg&&l.var){pesees=pese(l);if(num(l.saisie)>0)pesees.push(num(l.saisie));sacs=pesees.length;qte=sum(pesees,x=>x)}else if(kg)qte=sacs*num(l.poids);
   qte=Math.round(qte*100)/100;const prix=arg(l.prix);return{type:l.type,sacs,poids:kg&&!l.var?num(l.poids):null,pesees,qte,prix,montant:Math.round(qte*prix)}};
 const inp=(k,l,o={})=>`<label>${l}<input id="f-${k.replace(/\./g,'-')}" data-k="${k}" type="${o.t||'text'}" ${o.n?`inputmode="${o.n}"`:''} ${o.l?`list="${o.l}"`:''} autocomplete="off" placeholder="${esc(o.p||'')}" value="${esc(get(k))}"></label>`;
 const sel=(k,l,o)=>`<label>${l}<select id="f-${k.replace(/\./g,'-')}" data-k="${k}">${o.map(x=>`<option ${x===get(k)?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`;
@@ -275,20 +277,21 @@ const put=(k,v)=>{const a=k.split('.'),z=a.pop();a.reduce((o,p)=>o[p],F.d)[z]=v}
 const W={
 vente:{t:d=>d.edit?'Modifier la vente':'Nouvelle vente',
   neuf:o=>({id:nid(),lignes:[nl(o.t||sz)],nom:o.c?cl(o.c)?.nom||'':'',date:jour(),pm:'comptant',avance:'',mode:'Espèces'}),
-  de:v=>({id:v.id,edit:1,num:v.num,cree:v.cree,lignes:v.lignes.map(l=>({type:l.type,sacs:String(l.sacs),poids:l.poids?String(l.poids):String(reg().poids),var:!!l.pesees,pesees:(l.pesees||[]).join(' + '),prix:String(l.prix)})),nom:v.client?nomC(v):'',date:v.date,pm:v.paye>=v.total?'comptant':v.paye>0?'avance':'credit',avance:String(v.paye||''),mode:v.mode||'Espèces'}),
+  de:v=>({id:v.id,edit:1,num:v.num,cree:v.cree,lignes:v.lignes.map(l=>({type:l.type,sacs:String(l.sacs),poids:l.poids?String(l.poids):String(reg().poids),var:!!l.pesees,pesees:(l.pesees||[]).join(' + '),saisie:'',prix:String(l.prix)})),nom:v.client?nomC(v):'',date:v.date,pm:v.paye>=v.total?'comptant':v.paye>0?'avance':'credit',avance:String(v.paye||''),mode:v.mode||'Espèces'}),
   h:d=>`${d.lignes.map((l,i)=>{const kg=T[l.type].u==='kg',p='lignes.'+i+'.';return `<div class="lig stk">
-    ${kg&&l.var?inp(p+'pesees','Poids de chaque sac en kg, séparés par +',{p:'45 + 47,5 + 50'}):`<div class="g2">${inp(p+'sacs',kg?'Nombre de sacs':'Nombre de sacs'+(T[l.type].s||''),{n:'numeric'})}${kg?inp(p+'poids','Poids d’un sac (kg)',{n:'decimal'}):inp(p+'prix','Prix du sac (F)',{n:'numeric'})}</div>`}
-    ${kg?`<div class="g2">${inp(p+'prix','Prix du kilo (F)',{n:'numeric'})}<button type="button" class="b" data-a="var" data-v="${i}">${l.var?'Même poids':'Poids différents'}</button></div>`:''}
+    ${kg&&l.var?`<div class="g2 pz">${inp(p+'saisie','Poids du sac (kg)',{n:'decimal',p:'47,5'})}<button type="button" class="b y" data-a="peser" data-v="${i}">Ajouter le sac</button></div><div id="pl${i}"></div>`:`<div class="g2">${inp(p+'sacs',kg?'Nombre de sacs':'Nombre de sacs'+(T[l.type].s||''),{n:'numeric'})}${kg?inp(p+'poids','Poids d’un sac (kg)',{n:'decimal'}):inp(p+'prix','Prix du sac (F)',{n:'numeric'})}</div>`}
+    ${kg?`<div class="g2">${inp(p+'prix','Prix du kilo (F)',{n:'numeric'})}<button type="button" class="b" data-a="var" data-v="${i}">${l.var?'Sacs du même poids':'Peser chaque sac'}</button></div>`:''}
     <div class="row sp"><span id="tl${i}"></span>${d.lignes.length>1?`<button type="button" class="b d" data-a="otl" data-v="${i}">Retirer</button>`:''}</div></div>`}).join('')}
     <button type="button" class="b" data-a="ajl" style="width:100%">Ajouter une ligne à un autre prix</button>
     <div class="g2">${inp('nom','Client (facultatif si payé)',{l:'lc',p:'Nom du client'})}${inp('date','Date',{t:'date'})}</div><datalist id="lc">${S.clients.map(c=>`<option value="${esc(c.nom)}">`).join('')}</datalist>
     ${seg('pm',d.pm,[['comptant','Tout payé'],['avance','Avance'],['credit','À crédit']],'data-sg')}
     ${d.pm!=='credit'?`<div class="g2">${d.pm==='avance'?inp('avance','Montant de l’avance (F)',{n:'numeric'}):''}${sel('mode','Payé par',MODES)}</div>`:''}
     <div class="tot"><b>Total</b><span class="n" id="tt"></span></div><p class="mut" id="tr"></p>`,
-  live(d){const L=d.lignes.map(calL),tot=sum(L,l=>l.montant);L.forEach((l,i)=>{const e=$('#tl'+i),anc=d.edit?sum(S.ventes.find(v=>v.id===d.id)?.lignes||[],x=>x.type===l.type?x.qte:0):0,dem=sum(L.filter(x=>x.type===l.type),x=>x.qte);
+  live(d){const L=d.lignes.map(calL),tot=sum(L,l=>l.montant);L.forEach((l,i)=>{const z=$('#pl'+i);if(z){const a=pese(d.lignes[i]),g=l.pesees.find(x=>x>150);z.innerHTML=(a.length?`<div class="chips">${a.map((x,j)=>`<button type="button" data-a="corrige" data-v="${i}.${j}" aria-label="Corriger le sac ${j+1}, ${nf(x,2)} kg"><small>${j+1}</small>${nf(x,2)} kg</button>`).join('')}</div><small class="mut">Touchez un poids pour le corriger.</small>`:'<small class="mut">Tapez le poids du premier sac, puis « Ajouter le sac ».</small>')+(g?`<p class="err">${nf(g,2)} kg pour un seul sac ? Vérifiez la virgule.</p>`:'')}
+      const e=$('#tl'+i),anc=d.edit?sum(S.ventes.find(v=>v.id===d.id)?.lignes||[],x=>x.type===l.type?x.qte:0):0,dem=sum(L.filter(x=>x.type===l.type),x=>x.qte);
       e.innerHTML=`${T[l.type].u==='kg'?qt(l.qte,l.type)+(l.pesees?` en ${l.sacs} sac${l.sacs>1?'s':''}`:''):qt(l.qte,l.type)} × ${nf(l.prix)} F = <b>${F_(l.montant)}</b>${dem>C.stock[l.type]+anc?`<br><span class="red">Plus que le stock (${qt(C.stock[l.type]+anc,l.type)})</span>`:''}`});
     $('#tt').textContent=F_(tot);const p=d.pm==='comptant'?tot:d.pm==='avance'?arg(d.avance):0;$('#tr').textContent=p<tot?'Reste à payer : '+F_(tot-p):''},
-  async ok(d){const L=d.lignes.map(calL),total=sum(L,l=>l.montant);if(L.some(l=>!l.qte||!l.prix))return'Indiquez la quantité et le prix.';
+  async ok(d){const L=d.lignes.map(calL),total=sum(L,l=>l.montant);if(L.some(l=>!l.qte||!l.prix))return'Indiquez le poids ou la quantité, et le prix.';
     const paye=d.pm==='comptant'?total:d.pm==='avance'?arg(d.avance):0;if(d.pm==='avance'&&(!paye||paye>=total))return'L’avance doit être plus petite que le total.';if(paye<total&&!d.nom.trim())return'Mettez le nom du client pour une vente à crédit.';
     const c=await lierC(d);d.num=d.num||numero(d.date);
     await ecrire('ventes',d.id,{num:d.num,date:d.date,client:c,clientNom:d.nom.trim(),lignes:L,total,paye,mode:d.mode,cree:d.cree||Date.now()});F.apres=()=>ouvrir('facture',{id:d.id})}},
@@ -343,7 +346,7 @@ const txt=o=>Object.fromEntries(TK.map(t=>[t,o[t]?String(o[t]):'']));
 const lim=d=>(C.solde[d.client]||0)+(d.edit?S.versements.find(v=>v.id===d.id)?.montant||0:0);
 function plan(d){let m=arg(d.montant);const l=[];for(const v of ouvertes(d.client)){if(d.ordre==='choix'&&!d.choix.includes(v.id))continue;const p=Math.min(m,duV(v));if(p>0){l.push({v,t:sais('ventes',v),m:p,r:duV(v)-p});m-=p}}return{l,trop:m}}
 const majR=async x=>{const{id,...r}=reg();await ecrire('reglages','societe',{...r,...x})};
-const det=l=>T[l.type].u==='sac'?`${qt(l.qte,l.type)} × ${nf(l.prix)} F`:l.pesees?`${l.pesees.map(p=>nf(p,1)).join(' + ')} = ${qt(l.qte,l.type)} × ${nf(l.prix)} F`:`${l.sacs>1?l.sacs+' sacs de '+nf(l.poids,1)+' kg = ':''}${qt(l.qte,l.type)} × ${nf(l.prix)} F`;
+const det=l=>T[l.type].u==='sac'?`${qt(l.qte,l.type)} × ${nf(l.prix)} F`:l.pesees?`${l.sacs} sac${l.sacs>1?'s':''} : ${l.pesees.map(p=>nf(p,2)).join(' + ')} = ${qt(l.qte,l.type)} × ${nf(l.prix)} F`:`${l.sacs>1?l.sacs+' sacs de '+nf(l.poids,1)+' kg = ':''}${qt(l.qte,l.type)} × ${nf(l.prix)} F`;
 function numero(d){const p='GC-'+T[sz].c+'-'+d.slice(2).replace(/-/g,'')+'-';return p+(Math.max(0,...TOUT.ventes.filter(v=>String(v.num).startsWith(p)).map(v=>+v.num.slice(p.length)||0))+1)}
 async function lierC(d){const n=norm(d.nom);if(!n)return'';const c=S.clients.find(x=>norm(x.nom)===n);if(c)return c.id;d.cid=d.cid||nid();await ecrire('clients',d.cid,{nom:d.nom.trim(),tel:'',quartier:'',saison:sz,cree:Date.now()});return d.cid}
 async function ecrire(c,id,x){await envoyer(()=>db.doc(c+'/'+id).set(x))}
@@ -367,6 +370,9 @@ function dess(){
 const fermer=()=>{F=null;dlg.close()};
 dlg.addEventListener('close',()=>{if(!dlg.open)F=null});
 dlg.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k||!F)return;put(k,e.target.value);W[F.k].live?.(F.d);const x=$('#err');if(x)x.textContent=''});
+// Entrée ajoute le sac, et le clavier reste ouvert entre deux pesées.
+dlg.addEventListener('keydown',e=>{const m=/^lignes\.(\d+)\.saisie$/.exec(e.target.dataset?.k||'');if(m&&e.key==='Enter'){e.preventDefault();A.peser(m[1])}});
+dlg.addEventListener('pointerdown',e=>{if(e.target.closest('[data-a=peser]'))e.preventDefault()});
 dlg.addEventListener('submit',async e=>{e.preventDefault();if(!F||F.occ||W[F.k].lecture)return;const f=F,b=$('#sv');
   if('date'in f.d&&!f.d.date){$('#err').textContent='Choisissez la date.';return}
   f.occ=1;b.disabled=true;b.textContent='Enregistrement…';let m='';try{m=await W[f.k].ok(f.d)||''}catch(x){m=x.message||'Pas enregistré. Réessayez.'}f.occ=0;
@@ -413,6 +419,8 @@ async function copie(id){const v=S.ventes.find(x=>x.id===id),r=C.du[id],m=`*Glob
 
 /* ---------- Actions ---------- */
 const A={
+  peser(v){const l=F.d.lignes[+v],e=$(`#f-lignes-${v}-saisie`),x=num(l.saisie);if(x>0){l.pesees=[...pese(l),x].join(' + ');l.saisie='';e.value='';W.vente.live(F.d);$('#err').textContent=''}e.focus()},
+  corrige(v){const[i,j]=v.split('.').map(Number),l=F.d.lignes[i],a=pese(l),x=a.splice(j,1)[0];if(num(l.saisie)>0)a.push(num(l.saisie));l.pesees=a.join(' + ');l.saisie=String(x).replace('.',',');const e=$(`#f-lignes-${i}-saisie`);e.value=l.saisie;W.vente.live(F.d);e.focus();e.select()},
   coche(v){const c=F.d.choix,i=c.indexOf(v);i<0?c.push(v):c.splice(i,1);A.solder()},
   solder(){F.d.montant=String(sum(ouvertes(F.d.client).filter(v=>F.d.ordre!=='choix'||F.d.choix.includes(v.id)),duV)||'');dess()},
   async supprP(v,b){if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Toucher encore pour supprimer';return}const G=TOUT.versements.filter(x=>x.groupe===v);b.disabled=true;
@@ -422,7 +430,7 @@ const A={
   releve,
   plus(){max+=60;rendre()},ferme:fermer,retour(){client=null;rendre()},client(v){client=v;max=60;rendre();scrollTo(0,0)},csv,pdf,copie,
   modv(v){ouvrir('vente',{id:v})},ajl(){F.d.lignes.push(nl(sz));dess()},otl(v){F.d.lignes.splice(+v,1);dess()},otr(v){F.d.regl.splice(+v,1);dess()},
-  var(v){const l=F.d.lignes[+v];l.var=!l.var;dess();$(`#f-lignes-${v}-${l.var?'pesees':'poids'}`)?.focus()},
+  var(v){const l=F.d.lignes[+v];l.var=!l.var;dess();$(`#f-lignes-${v}-${l.var?'saisie':'poids'}`)?.focus()},
   sauve(){sauver(`sauvegarde-globale-commerce-${jour()}.json`,JSON.stringify(Object.fromEntries(COLS.map(c=>[c,TOUT[c]])),null,1))},
   async suppr(_,b){const w=W[F.k],c=w.col||'ventes',id=F.d.id,m=w.bloque?.(F.d);if(m){$('#err').textContent=m;return}
     if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Toucher encore pour supprimer';return}
