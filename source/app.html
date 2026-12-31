@@ -47,6 +47,7 @@ nav [aria-current]{color:var(--gt)}nav .go{background:var(--y);color:#1b2413}nav
 .it b{font-weight:600;overflow-wrap:anywhere}.it .n{font-size:21px;text-align:right}.it small{font-size:14px;color:var(--mut)}.it small:last-child{text-align:right}.it .red{color:var(--r)}
 .cc{display:inline-grid;place-items:center;width:24px;height:24px;border:2px solid var(--g);border-radius:6px;margin-right:9px;vertical-align:-5px;line-height:1}[aria-checked=true] .cc{background:var(--g);color:#fff}
 .pz{grid-template-columns:minmax(0,1fr) auto}.chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:6px}.chips button{min-height:44px;padding:4px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);font-weight:600}.chips small{color:var(--mut);margin-right:7px;font-weight:500}
+.lst{display:block;border:0;background:none;color:#fff;padding:0;margin-top:14px;text-align:left;min-height:44px}
 .vide{background:var(--soft);border-radius:14px;padding:24px 18px;text-align:center;margin:14px 0}.vide .b{margin-top:14px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 1 auto;min-height:44px;padding:6px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);font-weight:600;font-size:15px}.seg [aria-pressed=true]{background:var(--g);border-color:var(--g);color:#fff}
 label{display:block;font-size:14.5px;font-weight:500}label input,label select{margin-top:4px}
@@ -111,14 +112,16 @@ const barre=()=>`<div id="sz" role="group" aria-label="Saison"><i>Pomme de terre
 
 /* ---------- Calculs : stock, coût moyen, dettes ---------- */
 function calcul(S){
-  const k={stock:{},moy:{},cout:{},perte:{},du:{},solde:{}};
+  const k={hist:Object.fromEntries(TK.map(t=>[t,[]])),stock:{},moy:{},cout:{},perte:{},du:{},solde:{}};
   TK.forEach(t=>{k.stock[t]=0;k.moy[t]=null});
   const ev=[...S.arrivages.map(x=>[x,0]),...S.ventes.map(x=>[x,1]),...S.pertes.map(x=>[x,2])].sort((a,b)=>String(a[0].date).localeCompare(String(b[0].date))||a[1]-b[1]||(a[0].cree||0)-(b[0].cree||0));
+  const mv=(t,x,lib,q,o)=>k.hist[t].push({date:x.date,lib,q,reste:k.stock[t],o,g:o[0]});
   for(const[x,g]of ev){
     if(g===0&&T[x.type]&&x.qte>0){const c=x.qte*x.prix+(x.transport||0)+(x.autres||0),t=x.type,q=k.stock[t];
-      k.moy[t]=q>0&&k.moy[t]!=null?(q*k.moy[t]+c)/(q+x.qte):c/x.qte;k.stock[t]+=x.qte}
+      k.moy[t]=q>0&&k.moy[t]!=null?(q*k.moy[t]+c)/(q+x.qte):c/x.qte;k.stock[t]+=x.qte;mv(t,x,'Arrivage'+(x.fournisseur?', '+x.fournisseur:''),x.qte,['arrivage',x.id])}
     if(g===1)k.cout[x.id]=(x.lignes||[]).map(l=>{if(!T[l.type])return null;k.stock[l.type]-=l.qte;return k.moy[l.type]==null?null:l.qte*k.moy[l.type]});
-    if(g===2&&T[x.type]){k.stock[x.type]-=x.qte;k.perte[x.id]=(k.moy[x.type]||0)*x.qte}
+    if(g===1&&T[x.lignes?.[0]?.type])mv(x.lignes[0].type,x,'Vente, '+nomC(x),-sum(x.lignes,l=>l.qte),['vente',x.id]);
+    if(g===2&&T[x.type]){k.stock[x.type]-=x.qte;k.perte[x.id]=(k.moy[x.type]||0)*x.qte;mv(x.type,x,x.inventaire?'Comptage du stock':'Perte'+(x.motif?', '+x.motif:''),-x.qte,[oP(x),x.id])}
   }
   // Un versement va d'abord aux factures choisies, puis le surplus aux plus anciennes.
   const vers={};S.ventes.forEach(v=>k.du[v.id]=v.total-v.paye);
@@ -128,6 +131,7 @@ function calcul(S){
   return k;
 }
 const oV=v=>v.groupe?['recu',v.groupe]:['versement',v.id];
+const oP=x=>x.inventaire?'comptage':'perte';
 const duF=a=>Math.round(a.qte*a.prix)-sum(a.regl||[],r=>r.montant);
 function caisse(de,a){
   const ok=d=>d>=de&&d<=a,m=[];
@@ -158,12 +162,12 @@ function sac(t,plein){
 }
 
 /* ---------- Navigation ---------- */
-const I={accueil:'<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>',vendre:'<path d="M12 5v14M5 12h14"/>',ventes:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',clients:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',arrivages:'<path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',caisse:'<rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.500" r="2.500"/>',pertes:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',rapports:'<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>',reglages:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',plus:'<path d="M4 7h16M4 12h16M4 17h16"/>'};
-const NOMS={accueil:'Accueil',ventes:'Ventes',clients:'Clients',arrivages:'Arrivages',caisse:'Caisse',pertes:'Pertes',rapports:'Rapports',reglages:'Réglages',plus:'Plus'};
+const I={accueil:'<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>',vendre:'<path d="M12 5v14M5 12h14"/>',ventes:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',clients:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',stock:'<path d="M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9"/>',arrivages:'<path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',caisse:'<rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.500" r="2.500"/>',pertes:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',rapports:'<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>',reglages:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',plus:'<path d="M4 7h16M4 12h16M4 17h16"/>'};
+const NOMS={accueil:'Accueil',ventes:'Ventes',clients:'Clients',stock:'Stock',arrivages:'Arrivages',caisse:'Caisse',pertes:'Pertes',rapports:'Rapports',reglages:'Réglages',plus:'Plus'};
 const ico=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
 function nav(){
   const b=(k,c='')=>`<button data-go="${k}" class="${c}" ${vue===k||(k==='plus'&&!['accueil','ventes','clients'].includes(vue))?'aria-current="page"':''}>${ico(k)}${NOMS[k]}</button>`;
-  $('#nav').innerHTML=`<div id="marque">Globale Commerce OE</div>${b('accueil')}${b('ventes')}<button class="go" data-f="vente">${ico('vendre')}Vendre</button>${b('clients')}${['arrivages','caisse','pertes','rapports','reglages'].map(k=>b(k,'lg')).join('')}${b('plus','sm')}`;
+  $('#nav').innerHTML=`<div id="marque">Globale Commerce OE</div>${b('accueil')}${b('ventes')}<button class="go" data-f="vente">${ico('vendre')}Vendre</button>${b('clients')}${['stock','arrivages','caisse','pertes','rapports','reglages'].map(k=>b(k,'lg')).join('')}${b('plus','sm')}`;
 }
 const aller=(v,push=true)=>{if(!NOMS[v])v='accueil';vue=v;client=null;max=60;if(push&&location.hash!=='#'+v)location.hash=v;rendre();scrollTo(0,0)};
 
@@ -181,7 +185,7 @@ const V={
 accueil(){
   const r=reg(),j=jour(),k=caisse(j,j),cred=sum(Object.values(C.solde),x=>Math.max(0,x)),four=sum(S.arrivages,x=>Math.max(0,duF(x))),m=rapport(j.slice(0,8)+'01',j),bas=S.arrivages.length&&C.stock[sz]<=(r.seuil[sz]||0);
   return `<div class="hero"><div class="w"><div class="row sp"><h1 style="font-size:29px">${T[sz].nom}</h1><span>${dt(j,{weekday:'long',day:'numeric',month:'long'})}</span></div>
-  <div class="duo" style="margin-top:12px"><div><p>Reste en caisse aujourd’hui</p><div class="n big">${F_(k.reste)}</div><p style="margin-top:14px">Stock</p><b class="n st">${qt(C.stock[sz],sz)}</b><p style="margin-top:10px">Prix du jour</p><b class="n st">${r.prix[sz]?nf(r.prix[sz])+' F le '+T[sz].u:'À fixer'}</b></div>
+  <div class="duo" style="margin-top:12px"><div><p>Reste en caisse aujourd’hui</p><div class="n big">${F_(k.reste)}</div><button class="lst" data-go="stock"><span>Stock ›</span><b class="n st">${qt(C.stock[sz],sz)}</b></button><p style="margin-top:10px">Prix du jour</p><b class="n st">${r.prix[sz]?nf(r.prix[sz])+' F le '+T[sz].u:'À fixer'}</b></div>
   <button data-f="vente" aria-label="Vendre ${T[sz].long}">${sac(sz,C.stock[sz]>0)}Touchez le sac pour vendre</button></div>
   <div class="row" style="margin-top:18px"><button class="b y" data-f="prix">Prix du jour</button><button class="b y" data-f="arrivage">Arrivage</button><button class="b y" data-f="depense">Dépense</button></div></div></div>
   <div class="w">${bas?`<p class="alerte"><b>Stock bas :</b> il reste ${qt(C.stock[sz],sz)}</p>`:''}
@@ -211,6 +215,17 @@ clients(){
   <div class="kp"><div><span>Clients qui doivent</span><b class="n">${a.filter(c=>so(c.id)>0).length}</b></div><div><span>Total des crédits</span><b class="n red">${F_(sum(a,c=>Math.max(0,so(c.id))))}</b></div></div>
   ${a.length?suite(a,c=>{const s=so(c.id),n=TK.filter(t=>CT[t].solde[c.id]>0).length;return `<button class="it" data-a="client" data-v="${esc(c.id)}"><b>${esc(c.nom)}</b><span class="n ${s>0?'red':''}">${F_(Math.abs(s))}</span><small>${esc([c.tel,c.quartier].filter(Boolean).join(', '))||'Sans téléphone'}</small><small>${s>0?ts&&n>1?'dans '+n+' saisons':'à payer':s<0?'avance':'à jour'}</small></button>`}):vide('Aucun client','Un client est aussi créé tout seul quand vous tapez son nom dans une vente.')}</div>`;
 },
+stock(){
+  const H=C.hist[sz],q=C.stock[sz],r=reg(),som=g=>sum(H.filter(h=>h.g===g),h=>h.q),inv=som('comptage'),L=H.filter(h=>!fl.sm||h.g===fl.sm).reverse(),bas=H.length&&q<=(r.seuil[sz]||0);
+  const li=(a,b,s)=>`<div class="res"><span>${a}</span><b class="n">${s}${qt(Math.abs(b),sz)}</b></div>`;
+  return `<div class="w">${tete('Stock '+T[sz].nom.toLowerCase(),'','',csvB('stock'))}<div class="n ${q<0?'red':''}" style="font-size:clamp(46px,13vw,68px);margin-top:10px">${qt(q,sz)}</div>
+  <p>${C.moy[sz]!=null?`Vaut ${F_(Math.max(0,q)*C.moy[sz])} au prix de revient de ${nf(C.moy[sz])} F le ${T[sz].u}.`:'Aucun arrivage saisi dans cette saison.'}</p>
+  ${q<0?'<p class="alerte">Vous avez vendu plus que le stock saisi. Il manque un arrivage, ou le stock doit être compté.</p>':bas?`<p class="alerte"><b>Stock bas :</b> l’alerte est réglée à ${qt(r.seuil[sz],sz)}.</p>`:''}
+  <div class="row" style="margin-top:16px"><button class="b p" data-f="arrivage">Arrivage</button><button class="b" data-f="comptage">Compter le stock</button><button class="b" data-f="perte">Perte</button><button class="b" data-f="seuil">Régler l’alerte</button></div>
+  <div style="margin-top:20px">${li('Reçu',som('arrivage'),'')}${li('Vendu',som('vente'),'− ')}${li('Perdu',som('perte'),'− ')}${inv?li('Écart des comptages',inv,inv>0?'+ ':'− '):''}<div class="res f"><b>Reste en stock</b><b class="n">${qt(q,sz)}</b></div></div>
+  <h2 style="margin:14px 0 10px">Mouvements</h2>${seg('sm',fl.sm||'',[['','Tout'],['arrivage','Arrivages'],['vente','Ventes'],['perte','Pertes'],['comptage','Comptages']],'data-fl')}
+  ${L.length?suite(L,h=>it(h.o,esc(h.lib),(h.q>0?'+ ':h.q<0?'− ':'')+qt(Math.abs(h.q),sz),dt(h.date),'reste '+qt(h.reste,sz),h.q<0)):vide('Aucun mouvement','Saisissez un arrivage pour ouvrir le stock de cette saison.')}</div>`;
+},
 arrivages(){
   const a=[...S.arrivages].sort(recent),d=sum(a,x=>Math.max(0,duF(x)));
   return `<div class="w">${tete('Arrivages','arrivage','Nouvel arrivage',csvB('arrivages'))}<div class="kp">${[sz].map(t=>`<div><span>Stock ${T[t].nom.toLowerCase()}</span><b class="n">${qt(C.stock[t],t)}</b><span>${C.moy[t]!=null?'revient à '+nf(C.moy[t])+' F le '+T[t].u:'Pas d’arrivage'}</span></div>`).join('')}<div><span>Dû aux fournisseurs</span><b class="n ${d?'red':''}">${F_(d)}</b></div></div>
@@ -225,7 +240,7 @@ caisse(){
 pertes(){
   const a=[...S.pertes].sort(recent);
   return `<div class="w">${tete('Pertes','perte','Déclarer une perte',csvB('pertes'))}<p class="mut" style="margin-top:8px">Marchandises pourries, abîmées ou manquantes. Elles sortent du stock et baissent le bénéfice.</p>
-  ${a.length?suite(a,x=>it(['perte',x.id],T[x.type].nom+' '+qt(x.qte,x.type),F_(C.perte[x.id]||0),dt(x.date)+(x.motif?', '+esc(x.motif):''),'valeur perdue')):vide('Aucune perte déclarée','C’est bon signe.')}</div>`;
+  ${a.length?suite(a,x=>it([oP(x),x.id],x.inventaire?'Comptage du stock':T[x.type].nom+' '+qt(x.qte,x.type),(x.qte<0?'+ ':'')+F_(Math.abs(C.perte[x.id]||0)),dt(x.date)+(x.motif?', '+esc(x.motif):''),x.inventaire?(x.qte<0?'':'− ')+qt(Math.abs(x.qte),x.type):'valeur perdue')):vide('Aucune perte déclarée','C’est bon signe.')}</div>`;
 },
 rapports(){
   const[de,a]=periode(),R=rapport(de,a),x=R.t[sz];
@@ -233,7 +248,7 @@ rapports(){
   ${fl.per==='choix'?`<div class="g2"><label>Du<input id="rde" type="date" value="${de}"></label><label>Au<input id="ra" type="date" value="${a}"></label></div>`:''}</div>
   <p style="margin-top:20px">Bénéfice net</p><div class="n ${R.net<0?'red':''}" style="font-size:clamp(44px,12vw,64px)">${F_(R.net)}</div>
   ${R.sans?`<p class="alerte">${R.sans} vente${R.sans>1?'s':''} sans prix d’achat connu : saisissez l’arrivage correspondant, sinon le bénéfice affiché est trop haut.</p>`:''}
-  <div style="margin-top:8px"><div class="res"><span>Ventes</span><b class="n">${F_(R.ca)}</b></div><div class="res"><span>Coût des marchandises vendues</span><b class="n">− ${F_(R.cout)}</b></div><div class="res"><span>Pertes</span><b class="n">− ${F_(R.perte)}</b></div><div class="res"><span>Dépenses</span><b class="n">− ${F_(R.dep)}</b></div></div>
+  <div style="margin-top:8px"><div class="res"><span>Ventes</span><b class="n">${F_(R.ca)}</b></div><div class="res"><span>Coût des marchandises vendues</span><b class="n">− ${F_(R.cout)}</b></div><div class="res"><span>Pertes et écarts de stock</span><b class="n">${R.perte<0?'+':'−'} ${F_(Math.abs(R.perte))}</b></div><div class="res"><span>Dépenses</span><b class="n">− ${F_(R.dep)}</b></div></div>
   <div class="kp"><div><span>Quantité vendue</span><b class="n">${qt(x.q,sz)}</b></div><div><span>Prix moyen de vente</span><b class="n">${x.q?nf(x.ca/x.q)+' F le '+T[sz].u:'–'}</b></div></div>
   <h2 style="margin-top:28px">Meilleurs clients</h2>${R.top.length?R.top.map(([n,m])=>`<div class="res"><span>${esc(n)}</span><b class="n">${F_(m)}</b></div>`).join(''):'<p class="mut">Aucune vente avec un nom de client sur cette période.</p>'}</div>`;
 },
@@ -242,7 +257,7 @@ reglages(){
   return `<div class="w stk">${tete('Réglages','reglages','Modifier')}<div>${[['Prix du jour',TK.map(t=>T[t].nom+' '+(r.prix[t]?F_(r.prix[t]):'à fixer')).join(', ')],['Poids habituel d’un sac au kilo',nf(r.poids,1)+' kg'],['Alerte de stock bas',TK.map(t=>T[t].nom+' '+qt(r.seuil[t],t)).join(', ')],['Téléphone sur les factures',r.tel||'À renseigner'],['Adresse sur les factures',r.adresse||'À renseigner']].map(([a,b])=>`<div style="border-bottom:1px solid var(--line);padding:11px 0"><span class="mut">${a}</span><br><b>${esc(b)}</b></div>`).join('')}</div>
   ${dl?'<button class="b" data-a="sauve">Télécharger une sauvegarde</button>':''}</div>`;
 },
-plus(){return `<div class="w"><h1>Plus</h1><div style="margin-top:12px">${[['arrivages','Achats, stock et fournisseurs'],['caisse','Entrées, dépenses et reste du jour'],['pertes','Sacs pourris ou abîmés'],['rapports','Bénéfice de la saison, par période'],['reglages','Prix, factures, sauvegarde']].map(([k,d])=>`<button class="it" data-go="${k}"><b style="font-size:19px">${NOMS[k]}</b><span class="n">›</span><small>${d}</small></button>`).join('')}</div></div>`}
+plus(){return `<div class="w"><h1>Plus</h1><div style="margin-top:12px">${[['stock','Entrées, sorties et comptage de la saison'],['arrivages','Achats, frais et fournisseurs'],['caisse','Entrées, dépenses et reste du jour'],['pertes','Sacs pourris ou abîmés'],['rapports','Bénéfice de la saison, par période'],['reglages','Prix, factures, sauvegarde']].map(([k,d])=>`<button class="it" data-go="${k}"><b style="font-size:19px">${NOMS[k]}</b><span class="n">›</span><small>${d}</small></button>`).join('')}</div></div>`}
 };
 const filV=()=>{const q=norm(fl.vq);return S.ventes.filter(v=>(!q||norm(nomC(v)+' '+v.num).includes(q))&&(!fl.vc||C.du[v.id]>0)).sort(recent)};
 const periode=()=>{const j=jour();return{jour:[j,j],sem:[plus(-6),j],mois:[j.slice(0,8)+'01',j],tout:['0000-00-00','9999-99-99'],choix:[fl.de||j.slice(0,8)+'01',fl.a||j]}[fl.per]};
@@ -314,6 +329,13 @@ depense:{t:d=>d.edit?'Modifier la dépense':'Nouvelle dépense',col:'depenses',n
 perte:{t:d=>d.edit?'Modifier la perte':'Déclarer une perte',col:'pertes',neuf:()=>({id:nid(),type:sz,qte:'',motif:'',date:jour()}),de:x=>({...x,edit:1,qte:String(x.qte)}),
   h:d=>`<div class="g2">${inp('qte',T[d.type].u==='kg'?'Quantité perdue (kg)':'Nombre de sacs perdus',{n:'decimal'})}${inp('date','Date',{t:'date'})}</div>${inp('motif','Raison',{p:'Pourri, abîmé, manquant'})}`,
   async ok(d){const qte=num(d.qte);if(qte<=0)return'Indiquez la quantité.';await ecrire('pertes',d.id,{type:d.type,qte,motif:d.motif.trim(),date:d.date,cree:d.cree||Date.now()})}},
+comptage:{t:d=>d.edit?'Comptage du stock':'Compter le stock',col:'pertes',neuf:()=>({id:nid(),type:sz,compte:'',motif:''}),de:x=>({...x,edit:1}),
+  h:d=>d.edit?`<p>${dt(d.date,{day:'numeric',month:'long',year:'numeric'})}</p><div>${[['Stock dans l’app',d.theorique],['Stock compté',d.compte],['Écart',-d.qte]].map(([a,b])=>`<div class="res"><span>${a}</span><b class="n">${qt(b,d.type)}</b></div>`).join('')}</div>${d.motif?`<p>${esc(d.motif)}</p>`:''}<p class="mut">Pour corriger un comptage, comptez de nouveau. Si vous le supprimez, son écart est annulé.</p>`
+    :`<p>L’app calcule <b>${qt(C.stock[sz],sz)}</b> en ce moment.</p>${inp('compte',T[sz].u==='kg'?'Quantité réellement comptée (kg)':'Nombre de sacs réellement comptés',{n:'decimal'})}${inp('motif','Remarque (facultatif)')}<p id="tr"></p>`,
+  live(d){const e=$('#tr');if(!e)return;const x=ec(d);e.innerHTML=String(d.compte).trim()===''?'':x===0?'Le compte est juste.':x<0?`<b class="red">Il manque ${qt(-x,sz)}</b>, soit ${F_(-x*(C.moy[sz]||0))}.`:`<b>Il y a ${qt(x,sz)} de plus</b> que dans l’app.`},
+  async ok(d){if(d.edit)return'';if(!/\d/.test(d.compte)||num(d.compte)<0)return'Indiquez la quantité comptée. Tapez 0 si le stock est vide.';await ecrire('pertes',d.id,{type:sz,inventaire:true,theorique:Math.round(C.stock[sz]*100)/100,compte:num(d.compte),qte:-ec(d),motif:d.motif.trim(),date:jour(),cree:Date.now()})}},
+seuil:{t:()=>'Alerte de stock bas',neuf:()=>({s:String(reg().seuil[sz]||0)}),h:()=>`${inp('s',T[sz].u==='kg'?'M’avertir à partir de (kg)':'M’avertir à partir de (sacs)',{n:'decimal'})}<p class="mut">Cette alerte ne concerne que cette saison.</p>`,
+  ok:d=>majR({seuil:{...reg().seuil,[sz]:num(d.s)}})},
 versement:{t:d=>d.edit?'Modifier le versement':'Encaisser un versement',col:'versements',neuf:o=>({id:nid(),saison:sz,client:o.c,montant:'',mode:'Espèces',date:jour()}),de:x=>({...x,edit:1,montant:String(x.montant)}),
   h:d=>`<h2>${esc(cl(d.client)?.nom||'Client')}</h2><p>Doit actuellement <b class="red">${F_(Math.max(0,C.solde[d.client]||0))}</b></p><div class="g2">${inp('montant','Montant reçu (F)',{n:'numeric'})}${sel('mode','Payé par',MODES)}</div>${inp('date','Date',{t:'date'})}<p class="mut" id="tr"></p>`,
   live(d){const r=lim(d)-arg(d.montant);$('#tr').textContent=arg(d.montant)?r>=0?'Restera : '+F_(r):'Ce montant dépasse la dette.':''},
@@ -331,7 +353,7 @@ paiement:{t:()=>'Encaisser',libre:1,neuf:o=>({id:nid(),client:o.c,ordre:o.v?'cho
 recu:{t:()=>'Reçu de paiement',lecture:1,libre:1,neuf:o=>({id:o.id}),
   h(d){const G=TOUT.versements.filter(v=>v.groupe===d.id);if(!G.length)return'<p>Ce paiement a été supprimé.</p>';const c=G[0].client;
     return `<div class="row sp"><h2>${esc(cl(c)?.nom||'Client')}</h2><span>${dt(G[0].date,{day:'numeric',month:'long',year:'numeric'})}</span></div><div>${G.map(g=>`<div class="res"><span>${T[g.saison].nom}<br><small class="mut">${g.affect.map(a=>esc(TOUT.ventes.find(v=>v.id===a.v)?.num||'facture supprimée')).join(', ')}</small></span><b class="n">${F_(g.montant)}</b></div>`).join('')}<div class="res f"><b>Reçu, ${esc(G[0].mode)}</b><b class="n">${F_(sum(G,g=>g.montant))}</b></div><p>Reste dû au total aujourd’hui : <b>${F_(soldeT(c))}</b></p></div>
-    <div class="row"><button type="button" class="b p" data-a="copieP" data-v="${esc(d.id)}">Copier pour WhatsApp</button><button type="button" class="b d" data-a="supprP" data-v="${esc(d.id)}">Supprimer ce paiement</button></div><p class="err" id="err" role="alert"></p>`}},
+    <div class="row"><button type="button" class="b p" data-a="copieP" data-v="${esc(d.id)}">Copier pour WhatsApp</button><button type="button" class="b d" data-a="supprP" data-v="${esc(d.id)}">Supprimer ce paiement</button></div>`}},
 client:{t:d=>d.edit?'Modifier le client':'Nouveau client',col:'clients',neuf:()=>({id:nid(),saison:sz,nom:'',tel:'',quartier:''}),de:x=>({...x,edit:1}),
   h:()=>`${inp('nom','Nom')}<div class="g2">${inp('tel','Téléphone',{t:'tel'})}${inp('quartier','Quartier ou marché')}</div>`,
   bloque:d=>actif(d.id)?'Ce client a des ventes : il ne peut pas être supprimé.':'',
@@ -345,6 +367,7 @@ reglages:{t:()=>'Réglages',neuf:()=>{const r=reg();return{prix:txt(r.prix),seui
 const txt=o=>Object.fromEntries(TK.map(t=>[t,o[t]?String(o[t]):'']));
 const lim=d=>(C.solde[d.client]||0)+(d.edit?S.versements.find(v=>v.id===d.id)?.montant||0:0);
 function plan(d){let m=arg(d.montant);const l=[];for(const v of ouvertes(d.client)){if(d.ordre==='choix'&&!d.choix.includes(v.id))continue;const p=Math.min(m,duV(v));if(p>0){l.push({v,t:sais('ventes',v),m:p,r:duV(v)-p});m-=p}}return{l,trop:m}}
+const ec=d=>Math.round((num(d.compte)-C.stock[sz])*100)/100;
 const majR=async x=>{const{id,...r}=reg();await ecrire('reglages','societe',{...r,...x})};
 const det=l=>T[l.type].u==='sac'?`${qt(l.qte,l.type)} × ${nf(l.prix)} F`:l.pesees?`${l.sacs} sac${l.sacs>1?'s':''} : ${l.pesees.map(p=>nf(p,2)).join(' + ')} = ${qt(l.qte,l.type)} × ${nf(l.prix)} F`:`${l.sacs>1?l.sacs+' sacs de '+nf(l.poids,1)+' kg = ':''}${qt(l.qte,l.type)} × ${nf(l.prix)} F`;
 function numero(d){const p='GC-'+T[sz].c+'-'+d.slice(2).replace(/-/g,'')+'-';return p+(Math.max(0,...TOUT.ventes.filter(v=>String(v.num).startsWith(p)).map(v=>+v.num.slice(p.length)||0))+1)}
@@ -364,7 +387,7 @@ function ouvrir(k,o={}){
 }
 function dess(){
   const w=W[F.k],d=F.d,s=dlg.scrollTop;
-  dlg.innerHTML=`<div class="dh"><div><h2 id="dt">${w.t(d)}</h2>${['reglages','client','paiement','recu'].includes(F.k)?'':`<b style="color:var(--gt)">${T[sz].nom}</b>`}</div><button type="button" class="b" data-a="ferme">Fermer</button></div><form><div class="dc stk">${w.h(d)}${d.edit?`<button type="button" class="b d" data-a="suppr" style="width:100%">Supprimer</button>`:''}</div>${w.lecture?'':'<div class="df"><p class="err" id="err" role="alert"></p><button class="b p" id="sv">Enregistrer</button></div>'}</form>`;
+  dlg.innerHTML=`<div class="dh"><div><h2 id="dt">${w.t(d)}</h2>${['reglages','client','paiement','recu'].includes(F.k)?'':`<b style="color:var(--gt)">${T[sz].nom}</b>`}</div><button type="button" class="b" data-a="ferme">Fermer</button></div><form><div class="dc stk">${w.h(d)}${d.edit?`<button type="button" class="b d" data-a="suppr" style="width:100%">Supprimer</button>`:''}</div>${w.lecture||F.k==='comptage'&&d.edit?'<p class="err" id="err" role="alert" style="padding:0 18px 14px"></p>':'<div class="df"><p class="err" id="err" role="alert"></p><button class="b p" id="sv">Enregistrer</button></div>'}</form>`;
   w.live?.(d);dlg.scrollTop=s;
 }
 const fermer=()=>{F=null;dlg.close()};
@@ -388,7 +411,8 @@ function csv(k){
   clients:()=>[['Client','Téléphone','Quartier','Total acheté',...TK.map(t=>'Doit '+T[t].nom),'Doit au total'],...S.clients.map(c=>[c.nom,c.tel,c.quartier,sum(TOUT.ventes.filter(v=>v.client===c.id),v=>v.total),...TK.map(t=>CT[t].solde[c.id]||0),soldeT(c.id)])],
   arrivages:()=>[['Date','Type','Fournisseur','Provenance','Quantité','Unité','Prix achat','Transport','Autres frais','Reste dû'],...[...S.arrivages].sort(recent).map(x=>[x.date,T[x.type].nom,x.fournisseur,x.de,x.qte,T[x.type].u,x.prix,x.transport,x.autres,duF(x)])],
   depenses:()=>[['Date','Mouvement','Détail','Montant'],...caisse('0','9').m.map(m=>[m.d,m.t,m.s,m.m])],
-  pertes:()=>[['Date','Type','Quantité','Unité','Raison','Valeur'],...[...S.pertes].sort(recent).map(x=>[x.date,T[x.type].nom,x.qte,T[x.type].u,x.motif,Math.round(C.perte[x.id])])],
+  stock:()=>[['Saison',T[sz].nom],['Date','Mouvement','Quantité','Reste','Unité'],...[...C.hist[sz]].reverse().map(h=>[h.date,h.lib,h.q,Math.round(h.reste*100)/100,T[sz].u])],
+  pertes:()=>[['Date','Type','Quantité','Unité','Raison','Valeur'],...[...S.pertes].sort(recent).map(x=>[x.date,T[x.type].nom,x.qte,T[x.type].u,(x.inventaire?'Comptage du stock. ':'')+(x.motif||''),Math.round(C.perte[x.id])])],
   rapport:()=>{const p=periode(),R=rapport(...p);return[['Saison',T[sz].nom],['Période',fl.per==='tout'?'Tout':p.join(' au ')],['Type','Quantité','Unité','Ventes','Coût'],...[sz].map(t=>[T[t].nom,R.t[t].q,T[t].u,R.t[t].ca,Math.round(R.t[t].cout)]),['Pertes','','',Math.round(-R.perte)],['Dépenses','','',-R.dep],['Bénéfice net','','',Math.round(R.net)]]}}[k]();
   const c=x=>{if(typeof x==='number')return String(x).replace('.',',');x=String(x??'');if(/^[=+\-@]/.test(x))x="'"+x;return/[;"\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
   sauver(`${k==='depenses'?'caisse':k}-${k==='clients'?'toutes-saisons':sz}-${jour()}.csv`,'\ufeff'+D.map(r=>r.map(c).join(';')).join('\r\n'));
